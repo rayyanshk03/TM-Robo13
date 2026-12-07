@@ -98,18 +98,32 @@ def to_pred(oos: pd.DataFrame) -> pd.DataFrame:
     }, index=oos.index)
 
 
-def evaluate(cfg: Config, symbol: str = "BTCUSDT") -> dict:
-    sd = signal_dataset(symbol, cfg)
+def pooled_dataset(symbols: list[str], cfg: Config) -> pd.DataFrame:
+    """V9 signals from several coins in one table (features are scale-free, so they pool)."""
+    return pd.concat([signal_dataset(s, cfg).assign(symbol=s) for s in symbols]).sort_index(kind="stable")
+
+
+def simulate_pooled(oos: pd.DataFrame, threshold: float, step: pd.Timedelta) -> pd.DataFrame:
+    """One position at a time *per coin*, all coins' trades merged in time order."""
+    parts = [simulate(to_pred(g), threshold, step, COOLDOWN).assign(symbol=s) for s, g in oos.groupby("symbol")]
+    parts = [p for p in parts if len(p)]
+    if not parts:
+        return pd.DataFrame(columns=["time", "side", "p", "r_net", "win", "symbol"])
+    return pd.concat(parts).sort_values("time", kind="stable").reset_index(drop=True)
+
+
+def evaluate(cfg: Config, symbols: list[str]) -> dict:
+    sd = pooled_dataset(symbols, cfg)
     oos = walk_forward(sd, cfg)
-    pred = to_pred(oos)
     step = pd.Timedelta(milliseconds=INTERVAL_MS[cfg.interval])
     months = (pd.Timestamp(f"{TEST_YEARS[-1] + 1}-01-01", tz="UTC") - oos.index[0]).days / 30.44
 
-    table, yearly = {}, {}
+    table, yearly, by_symbol = {}, {}, {}
     for thr in THRESHOLDS:
-        tr = simulate(pred, thr, step, COOLDOWN)
+        tr = simulate_pooled(oos, thr, step)
         table[thr] = stats(tr, months)
         yearly[thr] = {int(y): round(g["r_net"].sum(), 1) for y, g in tr.groupby(tr["time"].dt.year)} if len(tr) else {}
+        by_symbol[thr] = {s: round(g["r_net"].sum(), 1) for s, g in tr.groupby("symbol")} if len(tr) else {}
 
     base = table[0.0]
     verdicts = {}
@@ -131,9 +145,9 @@ def evaluate(cfg: Config, symbol: str = "BTCUSDT") -> dict:
             reasons.append("no better than unfiltered V9")
         verdicts[thr] = "PASS" if not reasons else "; ".join(reasons)
 
-    return {"name": cfg.name, "signals": len(sd), "oos_signals": len(oos),
+    return {"name": cfg.name, "symbols": symbols, "signals": len(sd), "oos_signals": len(oos),
             "base_win_rate": round(100 * oos["win"].mean(), 1),
-            "table": table, "yearly": yearly, "verdicts": verdicts,
+            "table": table, "yearly": yearly, "by_symbol": by_symbol, "verdicts": verdicts,
             "passed": [t for t, v in verdicts.items() if v == "PASS"]}
 
 
@@ -156,25 +170,32 @@ def report(results: list[dict]) -> str:
                 continue
             L.append(f"| {thr} | {s['trades']} | {s['win_rate']}% | {s['avg_r_net']} | {s['total_r']} | "
                      f"{s['profit_factor']} | {s['max_dd_r']} | {yrs} | {verdict} |")
+        if len(r["symbols"]) > 1:
+            L += ["", "Total R by coin:", "", "| Threshold | " + " | ".join(r["symbols"]) + " |",
+                  "|---|" + "---|" * len(r["symbols"])]
+            for thr, bs in r["by_symbol"].items():
+                L.append(f"| {thr} | " + " | ".join(f"{bs.get(s, 0):+}" for s in r["symbols"]) + " |")
         L.append("")
     return "\n".join(L)
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Meta-label V9 signals.")
-    p.add_argument("--symbol", default="BTCUSDT")
+    p.add_argument("--symbols", nargs="+", default=["BTCUSDT"], help="one coin, or several to pool")
+    p.add_argument("--intervals", nargs="+", default=["15m", "1h"])
+    p.add_argument("--out", default="phase4b_meta", help="report file name (in reports/)")
     a = p.parse_args()
     results = []
-    for cfg in CONFIGS:
-        r = evaluate(cfg, a.symbol)
+    for cfg in [c for c in CONFIGS if c.interval in a.intervals]:
+        r = evaluate(cfg, a.symbols)
         results.append(r)
         b = r["table"][0.0]
         print(f"{cfg.name:18} signals {r['signals']:4}  V9 alone: {b.get('trades', 0)} trades, "
               f"avg net R {b.get('avg_r_net', '-')}  | passed thresholds: {r['passed'] or 'none'}", flush=True)
     (ROOT / "reports").mkdir(exist_ok=True)
-    (ROOT / "reports" / "phase4b_meta.md").write_text(report(results))
-    (ROOT / "reports" / "phase4b_meta.json").write_text(json.dumps(results, indent=2, default=str))
-    print("report -> reports/phase4b_meta.md")
+    (ROOT / "reports" / f"{a.out}.md").write_text(report(results))
+    (ROOT / "reports" / f"{a.out}.json").write_text(json.dumps(results, indent=2, default=str))
+    print(f"report -> reports/{a.out}.md")
 
 
 if __name__ == "__main__":

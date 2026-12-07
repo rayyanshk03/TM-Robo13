@@ -10,7 +10,7 @@ that shows BUY/SELL with a probability %.
 | 1 | Data: download + clean Binance candles | ✅ done |
 | 2 | Features calculated exactly like Pine (`ta.ema`, `ta.rsi`, `ta.atr`, ...) | ✅ done |
 | 3 | Triple-barrier labels (TP before SL within N bars) | ✅ done |
-| 4 | Train exportable model (logistic regression / small trees), walk-forward | ✅ run: no reliable edge yet (see below) |
+| 4 | Train exportable model (logistic regression / small trees), walk-forward | ✅ run: no edge found in every-candle model, V9 filter, or V9 filter on 12 coins |
 | 5 | Auto-export trained model to Pine v6 | |
 | 6 | Indicator: probability, signals, TP/SL, tracker dashboard | |
 | 7 | Parity check: TradingView values vs Python | |
@@ -109,8 +109,20 @@ training examples, so the model learns noise). On 1h, V9 alone is near break-eve
 steadily with the threshold (+0.27R at 0.5), but on only 31 trades, which is not evidence. Full tables:
 [reports/phase4b_meta.md](reports/phase4b_meta.md).
 
-The limit is sample size: BTC alone gives about 185 V9 signals on 1h in 6 years. The features are scale-free, so the
-next step is to pool V9 signals from many liquid coins into one model.
+### Phase 4c: V9 filter pooled over 12 coins
+
+```bash
+.venv/bin/python -m tmrobo.data --symbol ETHUSDT --intervals 1h 4h 1d     # repeat per coin
+.venv/bin/python -m tmrobo.meta --intervals 1h --out phase4c_pooled \
+  --symbols BTCUSDT ETHUSDT BNBUSDT SOLUSDT XRPUSDT ADAUSDT DOGEUSDT LTCUSDT LINKUSDT AVAXUSDT DOTUSDT TRXUSDT
+```
+
+Same rules, one position per coin at a time, 1,911 V9 signals instead of 185.
+
+**Result: V9 has no edge on 1h, and the filter cannot find one.** Unfiltered V9 loses -0.16R per trade (TP 1.5 /
+SL 1) and -0.07R (TP 3 / SL 2) across the 12 coins. The model's win rate stays near 38% at every threshold, so it
+cannot tell good V9 signals from bad ones. The promising BTC-only 1h result was luck. Full tables:
+[reports/phase4c_pooled.md](reports/phase4c_pooled.md).
 
 Nothing is exported to Pine until a configuration passes walk-forward and then the holdout.
 

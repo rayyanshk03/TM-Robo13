@@ -47,3 +47,15 @@ def test_simulate_on_sparse_signals_with_cooldown():
     # 1h candles: trade at 00:00 exits at 01:00; cooldown 2 -> free from 04:00
     trades = simulate(pred, 0.5, pd.Timedelta("1h"), cooldown=2)
     assert list(trades["time"]) == [idx[0], idx[2]]
+
+
+def test_simulate_pooled_one_position_per_coin():
+    from tmrobo.meta import simulate_pooled
+    t = pd.to_datetime(["2023-01-01 00:00", "2023-01-01 01:00"], utc=True)
+    oos = pd.DataFrame({"p": [0.9, 0.9, 0.9, 0.9], "side": ["long", "short", "long", "long"],
+                        "win": 1.0, "r_net": 1.0, "bars": 5,
+                        "symbol": ["AAA", "BBB", "AAA", "BBB"]},
+                       index=[t[0], t[0], t[1], t[1]])
+    trades = simulate_pooled(oos, 0.5, pd.Timedelta("1h"))
+    # both coins trade at 00:00; neither can open again at 01:00 while its trade is still open
+    assert sorted(trades["symbol"]) == ["AAA", "BBB"] and (trades["time"] == t[0]).all()
