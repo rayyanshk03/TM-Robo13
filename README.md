@@ -9,8 +9,8 @@ that shows BUY/SELL with a probability %.
 |---|---|---|
 | 1 | Data: download + clean Binance candles | ✅ done |
 | 2 | Features calculated exactly like Pine (`ta.ema`, `ta.rsi`, `ta.atr`, ...) | ✅ done |
-| 3 | Triple-barrier labels (TP before SL within N bars) | next |
-| 4 | Train exportable model (logistic regression / small trees), walk-forward | |
+| 3 | Triple-barrier labels (TP before SL within N bars) | ✅ done |
+| 4 | Train exportable model (logistic regression / small trees), walk-forward | next |
 | 5 | Auto-export trained model to Pine v6 | |
 | 6 | Indicator: probability, signals, TP/SL, tracker dashboard | |
 | 7 | Parity check: TradingView values vs Python | |
@@ -53,6 +53,29 @@ The full list with formulas is `FEATURES` in [tmrobo/features.py](tmrobo/feature
 - 4H and Daily features use the last **completed** candle, like `request.security(..., expr[1], lookahead=barmerge.lookahead_on)`.
   A test rebuilds features with data cut off mid-candle and checks nothing changes, which proves no future data leaks in.
 - The first 1500 base candles are dropped so EMA 200 has converged.
+
+## Phase 3: labels
+
+```bash
+.venv/bin/python -m tmrobo.labels            # tp 1.5 ATR, sl 1 ATR, 20 candles, 0.12% round-trip cost
+```
+
+For every candle: enter at its close, long and short, and record whether take profit or stop loss is hit first
+within the horizon (`*_win`, `*_r` in R units, `*_outcome`, `*_bars`). Conservative rules: both barriers in one
+candle count as a loss, a candle opening past the stop fills at the open, labels whose window contains a
+missing candle are dropped. `cost_r` is fees + slippage in R units; `*_r_net = *_r - cost_r`.
+
+Baseline (every candle, no model), BTCUSDT 2020-2026, 0.12% cost:
+
+| Timeframe | TP / SL (ATR) | Horizon | Median cost | Long net R | Short net R |
+|---|---|---|---|---|---|
+| 15m | 1.5 / 1 | 20 | 0.35R | -0.45 | -0.42 |
+| 15m | 4.5 / 3 | 60 | 0.12R | -0.14 | -0.15 |
+| 1h | 1.5 / 1 | 20 | 0.17R | -0.21 | -0.21 |
+| 1h | 4.5 / 3 | 60 | 0.06R | -0.04 | -0.08 |
+
+Random entries are about break-even before costs, as expected. Costs are the main hurdle, and they shrink with
+wider barriers and higher timeframes. The model has to beat these numbers to be worth anything.
 
 ## Tests
 
