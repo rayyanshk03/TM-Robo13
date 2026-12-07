@@ -13,8 +13,8 @@ that shows BUY/SELL with a probability %.
 | 4 | Find an edge: every-candle model, V9 filter, V9 on 12 coins (all fail); trend-following on 4H/Daily (passes) | ✅ |
 | 4e | One-time 2026 holdout on Daily Donchian-20 | ✅ PASS |
 | 5-6 | Pine v6 indicator: signals, trailing stop, tracker dashboard, alerts | ✅ [pine/TM_Robo_Trend_D20.pine](pine/TM_Robo_Trend_D20.pine) |
-| 7 | Parity check: TradingView dashboard vs Python | next (needs TradingView) |
-| 8 | Forward test 4+ weeks | |
+| 7 | Parity check: TradingView dashboard vs Python | ✅ exact match on BINANCE:BTCUSDT 1D (2026-12-07) |
+| 8 | Forward test 4+ weeks | next |
 | 9 | Monthly retraining, more symbols (ETH, EURUSD, ...) | |
 
 ## Setup
@@ -184,6 +184,10 @@ Use it on the **1D chart of BINANCE:&lt;COIN&gt;USDT**. Defaults are the tested 
 
 Add the indicator to BINANCE:BTCUSDT 1D and compare the dashboard with the BTCUSDT row
 (trades, long/short split, win rate, total R, open trade, entry, stop). They should match.
+
+**Result (2026-12-07, BINANCE:BTCUSDT 1D): exact match.** 98 trades (55 / 43), 40.8% win rate, +0.311R,
+30.5R total, profit factor 1.92, max drawdown 4.2R, open SHORT at 52,853.16 with stop 52,495.77, identical
+in TradingView and Python.
 
 ## Tests
 
