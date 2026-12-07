@@ -10,7 +10,7 @@ that shows BUY/SELL with a probability %.
 | 1 | Data: download + clean Binance candles | ✅ done |
 | 2 | Features calculated exactly like Pine (`ta.ema`, `ta.rsi`, `ta.atr`, ...) | ✅ done |
 | 3 | Triple-barrier labels (TP before SL within N bars) | ✅ done |
-| 4 | Train exportable model (logistic regression / small trees), walk-forward | next |
+| 4 | Train exportable model (logistic regression / small trees), walk-forward | ✅ run: no reliable edge yet (see below) |
 | 5 | Auto-export trained model to Pine v6 | |
 | 6 | Indicator: probability, signals, TP/SL, tracker dashboard | |
 | 7 | Parity check: TradingView values vs Python | |
@@ -76,6 +76,24 @@ Baseline (every candle, no model), BTCUSDT 2020-2026, 0.12% cost:
 
 Random entries are about break-even before costs, as expected. Costs are the main hurdle, and they shrink with
 wider barriers and higher timeframes. The model has to beat these numbers to be worth anything.
+
+## Phase 4: training and walk-forward results
+
+```bash
+.venv/bin/python -m tmrobo.train                       # all configs -> reports/phase4.md
+.venv/bin/python -m tmrobo.train --save <config name>  # export an lr model's weights to models/
+```
+
+Each test year (2021-2025) is predicted by a model trained only on earlier data, with label windows purged at the
+boundary. 2026 is a locked holdout, never used here. The simulator holds one position at a time, includes 0.12% costs,
+and takes the side with the higher win probability if it clears the threshold.
+
+**Result (first run): no configuration has a reliable edge after costs.** 9 of 10 lose money at their best
+threshold. The only positive one (1h, TP 4.5 / SL 3 ATR, logistic regression, +0.04R per trade) is not robust:
+neighbouring thresholds lose, and most of its profit comes from one year. The models do rank trades slightly
+better than chance (AUC 0.55-0.57 on 15m), just not by enough to pay for costs. Full tables: [reports/phase4.md](reports/phase4.md).
+
+Nothing is exported to Pine until a configuration passes walk-forward and then the holdout.
 
 ## Tests
 
