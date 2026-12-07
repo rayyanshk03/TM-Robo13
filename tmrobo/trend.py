@@ -105,12 +105,17 @@ def backtest(df: pd.DataFrame, long_sig: pd.Series, short_sig: pd.Series, stop_a
             risk = stop_atr * atr[i]
             stop = entry - side * risk
             extreme = entry
-    if pos != 0:  # close at the last candle we are allowed to see
+    still_open = pos != 0
+    if still_open:  # close at the last candle we are allowed to see
         close_trade(len(c) - 1, c[-1])
 
     cols = ["entry_time", "exit_time", "side", "entry", "exit", "r_net", "bars"]
     out = pd.DataFrame(trades, columns=cols)
     out["win"] = (out["r_net"] > 0).astype(float)
+    out["closed"] = True
+    if still_open:
+        out.loc[out.index[-1], "closed"] = False
+        out.attrs["open_stop"] = stop  # trailing stop of the open trade (for comparing with the chart)
     return out
 
 

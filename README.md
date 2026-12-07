@@ -12,9 +12,8 @@ that shows BUY/SELL with a probability %.
 | 3 | Triple-barrier labels (TP before SL within N bars) | ✅ done |
 | 4 | Find an edge: every-candle model, V9 filter, V9 on 12 coins (all fail); trend-following on 4H/Daily (passes) | ✅ |
 | 4e | One-time 2026 holdout on Daily Donchian-20 | ✅ PASS |
-| 5 | Pine v6 indicator for the passing rules | next |
-| 6 | Indicator: probability, signals, TP/SL, tracker dashboard | |
-| 7 | Parity check: TradingView values vs Python | |
+| 5-6 | Pine v6 indicator: signals, trailing stop, tracker dashboard, alerts | ✅ [pine/TM_Robo_Trend_D20.pine](pine/TM_Robo_Trend_D20.pine) |
+| 7 | Parity check: TradingView dashboard vs Python | next (needs TradingView) |
 | 8 | Forward test 4+ weeks | |
 | 9 | Monthly retraining, more symbols (ETH, EURUSD, ...) | |
 
@@ -167,7 +166,24 @@ Caveats: one year and 117 trades; 12 trades were still open and are valued at th
 futures, whose funding payments are not included. The holdout is now used and cannot be reused as a clean test;
 from here, forward testing (live, on new candles) is the check.
 
-This rule set (no ML weights needed) is what goes into the Pine indicator next.
+## Phase 5-6: the TradingView indicator
+
+[pine/TM_Robo_Trend_D20.pine](pine/TM_Robo_Trend_D20.pine) implements the exact rules of `tmrobo/trend.py`:
+BUY/SELL labels on 20-candle breakouts (decided on candle close, no repainting), the trailing stop line,
+exit labels with the result in R, a dashboard (trades, win rate, avg R, total R, profit factor, drawdown,
+open trade, entry, stop, open P/L) and alerts for entries and exits.
+
+Use it on the **1D chart of BINANCE:&lt;COIN&gt;USDT**. Defaults are the tested settings; changing them means untested rules.
+
+## Phase 7: parity check
+
+```bash
+.venv/bin/python -m tmrobo.parity                      # expected dashboard values per coin -> reports/parity_d20.md
+.venv/bin/python -m tmrobo.parity --symbols BTCUSDT --trades 10
+```
+
+Add the indicator to BINANCE:BTCUSDT 1D and compare the dashboard with the BTCUSDT row
+(trades, long/short split, win rate, total R, open trade, entry, stop). They should match.
 
 ## Tests
 

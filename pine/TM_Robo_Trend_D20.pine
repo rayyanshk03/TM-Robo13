@@ -1,0 +1,162 @@
+//@version=6
+// TM Robo Trend D20: Donchian-20 breakout + 3-ATR chandelier trailing stop.
+// Same rules as tmrobo/trend.py (tested 2018-2025 and on the 2026 holdout, 12 Binance coins, Daily).
+// Designed for the 1D chart of BINANCE:<COIN>USDT. Signals are decided on candle close only (no repainting).
+// Research tool, not financial advice.
+indicator("TM Robo Trend D20 (Donchian breakout + ATR trailing stop)", shorttitle="TM Trend D20", overlay=true, max_labels_count=500)
+
+// =====================================
+// INPUTS (defaults = tested settings)
+// =====================================
+grpS = "Strategy (tested settings)"
+chLen      = input.int(20, "Breakout length (candles)", minval=2, group=grpS)
+atrLen     = input.int(14, "ATR length", minval=1, group=grpS)
+stopMult   = input.float(3.0, "Trailing stop (x ATR)", minval=0.5, step=0.5, group=grpS)
+allowShort = input.bool(true, "Take SELL (short) signals", group=grpS)
+costPct    = input.float(0.12, "Round-trip cost %", minval=0, step=0.01, group=grpS)
+startTime  = input.time(timestamp("01 Jan 2018 00:00 +0000"), "Track trades from", group=grpS)
+
+grpV = "Display"
+showChannel = input.bool(true, "Show breakout channel", group=grpV)
+showExits   = input.bool(true, "Show exit labels", group=grpV)
+tablePosIn  = input.string("Top Right", "Dashboard position", options=["Top Right", "Top Left", "Bottom Right", "Bottom Left"], group=grpV)
+
+// =====================================
+// SIGNALS
+// =====================================
+atr      = ta.atr(atrLen)
+upper    = ta.highest(high, chLen)[1]     // highest high of the previous chLen candles
+lower    = ta.lowest(low, chLen)[1]       // lowest low of the previous chLen candles
+longSig  = close > upper
+shortSig = allowShort and close < lower
+
+// =====================================
+// TRADE STATE (updated on closed candles only)
+// =====================================
+var int   pos      = 0      // 1 long, -1 short, 0 flat
+var float entryPx  = na
+var float riskPx   = na     // 1R = stopMult x ATR at entry
+var float stopPx   = na
+var float extreme  = na     // highest high (long) / lowest low (short) since entry
+
+var int   trades      = 0
+var int   wins        = 0
+var int   longTrades  = 0
+var int   shortTrades = 0
+var float sumR        = 0.0
+var float longR       = 0.0
+var float shortR      = 0.0
+var float grossWin    = 0.0
+var float grossLoss   = 0.0
+var float peakR       = na
+var float maxDD       = 0.0
+
+bool  enteredLong  = false
+bool  enteredShort = false
+bool  exitedNow    = false
+float exitR        = na
+
+if barstate.isconfirmed
+    if pos != 0
+        bool hit = pos == 1 ? (open <= stopPx or low <= stopPx) : (open >= stopPx or high >= stopPx)
+        if hit
+            // A candle opening past the stop fills at the open; otherwise at the stop.
+            float exitPx = pos == 1 ? math.min(open, stopPx) : math.max(open, stopPx)
+            exitR := pos * (exitPx - entryPx) / riskPx - costPct / 100 * entryPx / riskPx
+            exitedNow := true
+            trades += 1
+            sumR += exitR
+            if exitR > 0
+                wins += 1
+                grossWin += exitR
+            else
+                grossLoss -= exitR
+            if pos == 1
+                longTrades += 1
+                longR += exitR
+            else
+                shortTrades += 1
+                shortR += exitR
+            peakR := na(peakR) ? sumR : math.max(peakR, sumR)
+            maxDD := math.max(maxDD, peakR - sumR)
+            pos := 0
+        else
+            // Trail the stop: it only ever moves in the trade's favour.
+            if pos == 1
+                extreme := math.max(extreme, high)
+                stopPx := math.max(stopPx, extreme - stopMult * atr)
+            else
+                extreme := math.min(extreme, low)
+                stopPx := math.min(stopPx, extreme + stopMult * atr)
+    else if time >= startTime and not na(atr) and atr > 0
+        int side = longSig ? 1 : shortSig ? -1 : 0
+        if side != 0
+            pos := side
+            entryPx := close
+            riskPx := stopMult * atr
+            stopPx := close - side * riskPx
+            extreme := close
+            enteredLong := side == 1
+            enteredShort := side == -1
+
+// =====================================
+// VISUALS
+// =====================================
+plot(showChannel ? upper : na, "Breakout high", color=color.new(color.teal, 60))
+plot(showChannel ? lower : na, "Breakout low", color=color.new(color.orange, 60))
+plot(pos == 1 ? stopPx : na, "Long trailing stop", color=color.lime, style=plot.style_linebr, linewidth=2)
+plot(pos == -1 ? stopPx : na, "Short trailing stop", color=color.red, style=plot.style_linebr, linewidth=2)
+
+if enteredLong
+    label.new(bar_index, low, "BUY", yloc=yloc.belowbar, style=label.style_label_up, color=color.lime, textcolor=color.black, size=size.small)
+if enteredShort
+    label.new(bar_index, high, "SELL", yloc=yloc.abovebar, style=label.style_label_down, color=color.red, textcolor=color.white, size=size.small)
+if exitedNow and showExits
+    string txt = "EXIT " + (exitR >= 0 ? "+" : "") + str.tostring(exitR, "#.##") + "R"
+    label.new(bar_index, high, txt, yloc=yloc.abovebar, style=label.style_label_down, color=exitR >= 0 ? color.new(color.green, 20) : color.new(color.gray, 20), textcolor=color.white, size=size.tiny)
+
+// =====================================
+// DASHBOARD
+// =====================================
+tablePos = switch tablePosIn
+    "Top Left"     => position.top_left
+    "Bottom Right" => position.bottom_right
+    "Bottom Left"  => position.bottom_left
+    => position.top_right
+
+var table dash = table.new(tablePos, 2, 15, border_width=1, bgcolor=color.new(color.black, 15))
+
+f_row(int r, string k, string v, color c) =>
+    table.cell(dash, 0, r, k, text_color=color.white, text_halign=text.align_left, text_size=size.small)
+    table.cell(dash, 1, r, v, text_color=c, text_size=size.small)
+
+f_num(float x, string fmt) => na(x) ? "N/A" : str.tostring(x, fmt)
+
+if barstate.islast
+    float winRate = trades > 0 ? 100.0 * wins / trades : na
+    float avgR    = trades > 0 ? sumR / trades : na
+    float pf      = grossLoss > 0 ? grossWin / grossLoss : na
+    float openR   = pos != 0 ? pos * (close - entryPx) / riskPx : na
+    table.cell(dash, 0, 0, "TM ROBO TREND D20", bgcolor=color.blue, text_color=color.white, text_size=size.small)
+    table.cell(dash, 1, 0, "Closed trades since " + str.format_time(startTime, "yyyy-MM-dd", "UTC"), bgcolor=color.blue, text_color=color.white, text_size=size.small)
+    f_row(1,  "Chart timeframe", timeframe.isdaily and timeframe.multiplier == 1 ? "1D (tested)" : "Not tested: use 1D", timeframe.isdaily and timeframe.multiplier == 1 ? color.lime : color.orange)
+    f_row(2,  "Trades (long / short)", str.tostring(trades) + "  (" + str.tostring(longTrades) + " / " + str.tostring(shortTrades) + ")", color.white)
+    f_row(3,  "Win rate", f_num(winRate, "#.#") + (na(winRate) ? "" : "%"), color.white)
+    f_row(4,  "Avg net R / trade", f_num(avgR, "#.###"), na(avgR) ? color.gray : avgR > 0 ? color.lime : color.red)
+    f_row(5,  "Total R", f_num(sumR, "#.#"), sumR > 0 ? color.lime : color.red)
+    f_row(6,  "Profit factor", f_num(pf, "#.##"), na(pf) ? color.gray : pf > 1 ? color.lime : color.red)
+    f_row(7,  "Max drawdown (R)", f_num(maxDD, "#.#"), color.orange)
+    f_row(8,  "R long / short", f_num(longR, "#.#") + " / " + f_num(shortR, "#.#"), color.white)
+    f_row(9,  "Open trade", pos == 1 ? "LONG" : pos == -1 ? "SHORT" : "none", pos == 1 ? color.lime : pos == -1 ? color.red : color.gray)
+    f_row(10, "Entry", pos != 0 ? str.tostring(entryPx, format.mintick) : "-", color.white)
+    f_row(11, "Trailing stop", pos != 0 ? str.tostring(stopPx, format.mintick) : "-", color.yellow)
+    f_row(12, "Open P/L (R)", f_num(openR, "#.##"), na(openR) ? color.gray : openR > 0 ? color.lime : color.red)
+    f_row(13, "Tested 2018-25 / 2026", "+0.27R PF 1.85 / +0.31R PF 2.07", color.gray)
+    f_row(14, "Note", "Low win rate, big winners. Not advice.", color.gray)
+
+// =====================================
+// ALERTS (fire on candle close)
+// =====================================
+alertcondition(enteredLong, "BUY signal", "TM Trend D20: BUY {{ticker}} at {{close}}")
+alertcondition(enteredShort, "SELL signal", "TM Trend D20: SELL {{ticker}} at {{close}}")
+alertcondition(exitedNow, "Trade exit", "TM Trend D20: EXIT {{ticker}} at {{close}}")
