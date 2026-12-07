@@ -78,7 +78,7 @@ def backtest(df: pd.DataFrame, long_sig: pd.Series, short_sig: pd.Series, stop_a
 
     def close_trade(i, px):
         r = pos * (px - entry) / risk - cost_pct / 100 * entry / risk
-        trades.append((idx[entry_i], idx[i], "long" if pos == 1 else "short", entry, px, r, i - entry_i))
+        trades.append((idx[entry_i], idx[i], "long" if pos == 1 else "short", entry, px, r, i - entry_i, risk))
 
     for i in range(len(c)):
         if pos != 0:
@@ -109,7 +109,7 @@ def backtest(df: pd.DataFrame, long_sig: pd.Series, short_sig: pd.Series, stop_a
     if still_open:  # close at the last candle we are allowed to see
         close_trade(len(c) - 1, c[-1])
 
-    cols = ["entry_time", "exit_time", "side", "entry", "exit", "r_net", "bars"]
+    cols = ["entry_time", "exit_time", "side", "entry", "exit", "r_net", "bars", "risk"]
     out = pd.DataFrame(trades, columns=cols)
     out["win"] = (out["r_net"] > 0).astype(float)
     out["closed"] = True

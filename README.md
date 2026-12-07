@@ -14,7 +14,7 @@ that shows BUY/SELL with a probability %.
 | 4e | One-time 2026 holdout on Daily Donchian-20 | ✅ PASS |
 | 5-6 | Pine v6 indicator: signals, trailing stop, tracker dashboard, alerts | ✅ [pine/TM_Robo_Trend_D20.pine](pine/TM_Robo_Trend_D20.pine) |
 | 7 | Parity check: TradingView dashboard vs Python | ✅ exact match on BINANCE:BTCUSDT 1D (2026-12-07) |
-| 8 | Forward test 4+ weeks | next |
+| 8 | Forward test 4+ weeks (free daily checker + Mac notifications) | running from 2026-12-08 |
 | 9 | Monthly retraining, more symbols (ETH, EURUSD, ...) | |
 
 ## Setup
@@ -188,6 +188,20 @@ Add the indicator to BINANCE:BTCUSDT 1D and compare the dashboard with the BTCUS
 **Result (2026-12-07, BINANCE:BTCUSDT 1D): exact match.** 98 trades (55 / 43), 40.8% win rate, +0.311R,
 30.5R total, profit factor 1.92, max drawdown 4.2R, open SHORT at 52,853.16 with stop 52,495.77, identical
 in TradingView and Python.
+
+## Phase 8: free daily forward test
+
+TradingView's free plan has no alerts on custom indicators, so the same rules run daily in Python instead:
+
+```bash
+.venv/bin/python -m tmrobo.forward          # download new Daily candles, check 12 coins, Mac notification
+scripts/install_daily.sh                     # run it automatically every day at 05:45 (macOS launchd)
+scripts/uninstall_daily.sh                   # remove the daily job
+```
+
+Output (local, not committed): `forward/forward.md` (open trades with entry, stop and open R, plus forward-test
+results for trades entered from 2026-12-08), `forward/events.csv` (every signal and exit), `forward/daily.log`.
+It places no orders. Judge the forward test only after 20+ closed trades.
 
 ## Tests
 

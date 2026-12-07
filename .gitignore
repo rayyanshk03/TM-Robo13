@@ -6,3 +6,6 @@ __pycache__/
 # Market data is downloaded with: python -m tmrobo.data
 data/*.parquet
 data/*.json
+
+# Daily forward-test output (local, changes every day)
+forward/
