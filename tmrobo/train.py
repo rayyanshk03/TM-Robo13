@@ -129,18 +129,26 @@ def walk_forward(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
 # Trading simulation
 # ----------------------------------------------------------------------------
 
-def simulate(pred: pd.DataFrame, threshold: float) -> pd.DataFrame:
-    """One position at a time. Returns the trades taken (time, side, p, r_net, win)."""
+def simulate(pred: pd.DataFrame, threshold: float, step: pd.Timedelta | None = None,
+             cooldown: int = 0) -> pd.DataFrame:
+    """One position at a time. Returns the trades taken (time, side, p, r_net, win).
+
+    `pred` may hold every candle or only some (e.g. signal candles); `step` is the candle length
+    (inferred from the index if not given). After a trade exits, `cooldown` candles are skipped.
+    """
+    if step is None:
+        step = pred.index.to_series().diff().min()
     pl, ps = pred["p_long"].to_numpy(), pred["p_short"].to_numpy()
     best = np.maximum(pl, ps)
     cand = np.flatnonzero(best >= threshold)
-    rows, free_at = [], 0
+    rows, free_at = [], pred.index[0] - step
     for i in cand:
-        if i < free_at:
+        t = pred.index[i]
+        if t < free_at:
             continue
         side = "long" if pl[i] >= ps[i] else "short"
-        rows.append((pred.index[i], side, best[i], pred[f"{side}_r_net"].iat[i], pred[f"{side}_win"].iat[i]))
-        free_at = i + int(pred[f"{side}_bars"].iat[i]) + 1
+        rows.append((t, side, best[i], pred[f"{side}_r_net"].iat[i], pred[f"{side}_win"].iat[i]))
+        free_at = t + (int(pred[f"{side}_bars"].iat[i]) + 1 + cooldown) * step
     return pd.DataFrame(rows, columns=["time", "side", "p", "r_net", "win"])
 
 

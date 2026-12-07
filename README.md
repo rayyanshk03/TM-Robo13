@@ -93,6 +93,25 @@ threshold. The only positive one (1h, TP 4.5 / SL 3 ATR, logistic regression, +0
 neighbouring thresholds lose, and most of its profit comes from one year. The models do rank trades slightly
 better than chance (AUC 0.55-0.57 on 15m), just not by enough to pay for costs. Full tables: [reports/phase4.md](reports/phase4.md).
 
+### Phase 4b: model as a filter on V9 signals
+
+```bash
+.venv/bin/python -m tmrobo.meta                        # -> reports/phase4b_meta.md
+```
+
+[tmrobo/v9.py](tmrobo/v9.py) ports V9's entry rules from Pine. The model only judges V9's signals ("will this one hit
+TP?"), with short setups mirrored into long-equivalent features so one model learns from both sides. Pass rules were
+fixed before running (enough trades, profitable at neighbouring thresholds too, at least 3 profitable years, better
+than unfiltered V9).
+
+**Result: nothing passes.** On 15m, V9 loses 0.42R per trade after costs and the filter makes it worse (too few
+training examples, so the model learns noise). On 1h, V9 alone is near break-even (-0.03R) and the filter improves
+steadily with the threshold (+0.27R at 0.5), but on only 31 trades, which is not evidence. Full tables:
+[reports/phase4b_meta.md](reports/phase4b_meta.md).
+
+The limit is sample size: BTC alone gives about 185 V9 signals on 1h in 6 years. The features are scale-free, so the
+next step is to pool V9 signals from many liquid coins into one model.
+
 Nothing is exported to Pine until a configuration passes walk-forward and then the holdout.
 
 ## Tests
