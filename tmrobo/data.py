@@ -1,7 +1,7 @@
 """Phase 1: download, clean and store OHLCV candles from Binance (spot).
 
 Usage:
-    python -m tmrobo.data                       # BTCUSDT, 15m/1h/4h/1d, from 2020-01-01
+    python -m tmrobo.data                       # BTCUSDT 15m/1h from 2020, 4h/1d from 2017 (listing)
     python -m tmrobo.data --symbol ETHUSDT --intervals 15m 1h --start 2021-01-01
 
 Re-running only downloads candles newer than what is already saved.
@@ -33,6 +33,10 @@ INTERVAL_MS = {
     "4h": 14_400_000,
     "1d": 86_400_000,
 }
+
+# Higher timeframes start earlier so their EMA 200 has fully warmed up by 2020,
+# like TradingView's, which computes them over all available history.
+DEFAULT_START = {"4h": "2017-08-17", "1d": "2017-08-17"}
 
 COLUMNS = ["open", "high", "low", "close", "volume", "quote_volume", "trades", "taker_buy_volume", "taker_buy_quote_volume"]
 
@@ -155,11 +159,17 @@ def update(symbol: str, interval: str, start: str) -> dict:
     path = path_for(symbol, interval)
     existing = pd.read_parquet(path) if path.exists() else None
     start_ms = int(pd.Timestamp(start, tz="UTC").timestamp() * 1000)
-    if existing is not None and len(existing):
-        start_ms = max(start_ms, int(existing.index[-1].timestamp() * 1000) + INTERVAL_MS[interval])
     now_ms = int(time.time() * 1000)
+    step = INTERVAL_MS[interval]
 
-    new = to_frame(fetch_klines(symbol, interval, start_ms, now_ms))
+    if existing is not None and len(existing):
+        first_ms = int(existing.index[0].timestamp() * 1000)
+        last_ms = int(existing.index[-1].timestamp() * 1000)
+        rows = fetch_klines(symbol, interval, start_ms, first_ms) if start_ms < first_ms else []  # backfill
+        rows += fetch_klines(symbol, interval, last_ms + step, now_ms)                           # new candles
+    else:
+        rows = fetch_klines(symbol, interval, start_ms, now_ms)
+    new = to_frame(rows)
     combined = pd.concat([existing, new]) if existing is not None else new
     before = len(combined[~combined.index.duplicated(keep="last")])
     cleaned = clean(combined, interval, now_ms)
@@ -176,11 +186,11 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Download and clean Binance candles.")
     p.add_argument("--symbol", default="BTCUSDT")
     p.add_argument("--intervals", nargs="+", default=["15m", "1h", "4h", "1d"], choices=list(INTERVAL_MS))
-    p.add_argument("--start", default="2020-01-01")
+    p.add_argument("--start", default=None, help="Override start date for all intervals (YYYY-MM-DD)")
     a = p.parse_args()
     for iv in a.intervals:
         print(f"{a.symbol} {iv}: downloading...", flush=True)
-        r = update(a.symbol, iv, a.start)
+        r = update(a.symbol, iv, a.start or DEFAULT_START.get(iv, "2020-01-01"))
         print(f"  {r['rows']:,} candles  {r['first']} -> {r['last']}  coverage {r['coverage_pct']}%  "
               f"gaps {r['gap_count']} ({r['missing_bars']} bars)  new {r['new_rows_fetched']:,}", flush=True)
 
