@@ -11,7 +11,8 @@ that shows BUY/SELL with a probability %.
 | 2 | Features calculated exactly like Pine (`ta.ema`, `ta.rsi`, `ta.atr`, ...) | ✅ done |
 | 3 | Triple-barrier labels (TP before SL within N bars) | ✅ done |
 | 4 | Find an edge: every-candle model, V9 filter, V9 on 12 coins (all fail); trend-following on 4H/Daily (passes) | ✅ |
-| 5 | Auto-export trained model to Pine v6 | |
+| 4e | One-time 2026 holdout on Daily Donchian-20 | ✅ PASS |
+| 5 | Pine v6 indicator for the passing rules | next |
 | 6 | Indicator: probability, signals, TP/SL, tracker dashboard | |
 | 7 | Parity check: TradingView values vs Python | |
 | 8 | Forward test 4+ weeks | |
@@ -146,8 +147,27 @@ What this edge looks like, and its caveats:
 - 12 configurations were tested and trend-following was chosen knowing its history, so the one-time 2026 holdout
   is still the real test.
 
-Nothing is exported to Pine until a configuration passes walk-forward (or, for untuned rules, the full history)
-and then the holdout.
+### Phase 4e: 2026 holdout (one-time) — PASS
+
+```bash
+.venv/bin/python -m tmrobo.holdout                     # -> reports/phase4e_holdout.md
+```
+
+Chosen and committed before running (commit 78c461a): Daily Donchian-20, both sides, pass if avg net R > 0 and
+profit factor > 1.
+
+| | Trades | Win rate | Avg net R | Profit factor | Max DD (R) |
+|---|---|---|---|---|---|
+| **2026 holdout** | 117 | 48.7% | **+0.31** | **2.07** | 10.8 |
+| 2018-2025 | 911 | 43.0% | +0.27 | 1.85 | 30.9 |
+
+11 of 12 coins profitable. 2026 was a crash year (BTC -48%, most coins -50% to -74%), and the profit came from
+shorts (+39.8R) while longs lost slightly (-3.9R): the opposite of history, which is why both sides matter.
+Caveats: one year and 117 trades; 12 trades were still open and are valued at the last close; shorting needs
+futures, whose funding payments are not included. The holdout is now used and cannot be reused as a clean test;
+from here, forward testing (live, on new candles) is the check.
+
+This rule set (no ML weights needed) is what goes into the Pine indicator next.
 
 ## Tests
 

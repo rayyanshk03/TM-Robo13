@@ -41,7 +41,7 @@ def main() -> None:
     months = (end - HOLDOUT_START).days / 30.44
     s = stats(tr.rename(columns={"entry_time": "time"}), months)
     coins = {c.removesuffix("USDT"): round(g["r_net"].sum(), 1) for c, g in tr.groupby("symbol")}
-    sides = {k: round(g["r_net"].sum(), 1) for k, g in tr.groupby("side")}
+    sides = {k: float(round(g["r_net"].sum(), 1)) for k, g in tr.groupby("side")}
     still_open = int((tr["exit_time"] == end).sum())
     passed = s["avg_r_net"] > PASS["avg_r_net_above"] and (s["profit_factor"] or 0) > PASS["profit_factor_above"]
 
