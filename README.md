@@ -10,7 +10,7 @@ that shows BUY/SELL with a probability %.
 | 1 | Data: download + clean Binance candles | ✅ done |
 | 2 | Features calculated exactly like Pine (`ta.ema`, `ta.rsi`, `ta.atr`, ...) | ✅ done |
 | 3 | Triple-barrier labels (TP before SL within N bars) | ✅ done |
-| 4 | Train exportable model (logistic regression / small trees), walk-forward | ✅ run: no edge found in every-candle model, V9 filter, or V9 filter on 12 coins |
+| 4 | Find an edge: every-candle model, V9 filter, V9 on 12 coins (all fail); trend-following on 4H/Daily (passes) | ✅ |
 | 5 | Auto-export trained model to Pine v6 | |
 | 6 | Indicator: probability, signals, TP/SL, tracker dashboard | |
 | 7 | Parity check: TradingView values vs Python | |
@@ -124,7 +124,30 @@ SL 1) and -0.07R (TP 3 / SL 2) across the 12 coins. The model's win rate stays n
 cannot tell good V9 signals from bad ones. The promising BTC-only 1h result was luck. Full tables:
 [reports/phase4c_pooled.md](reports/phase4c_pooled.md).
 
-Nothing is exported to Pine until a configuration passes walk-forward and then the holdout.
+### Phase 4d: trend-following on 4H and Daily, 12 coins
+
+```bash
+.venv/bin/python -m tmrobo.trend                       # -> reports/phase4d_trend.md
+```
+
+No ML: three textbook entries (Donchian 20 and 55 breakouts, EMA 20/50 cross) with a 3-ATR chandelier trailing
+stop, untuned, on 4H and Daily, both sides and long-only, 2018 to the 2026 holdout, 0.12% costs. Pass rules fixed in
+advance: 100+ trades, profitable, at least 60% profitable years, at least 7 of 12 coins profitable.
+
+**Result: 11 of 12 configurations pass**, e.g. Daily Donchian-20 both sides: 911 trades, 43% win rate, +0.27R per
+trade, profit factor 1.85, 7/8 years and 12/12 coins profitable; 4H Donchian-55 both sides: 3,285 trades, +0.10R,
+profit factor 1.29, shorts profitable too (+76R). Full tables: [reports/phase4d_trend.md](reports/phase4d_trend.md).
+
+What this edge looks like, and its caveats:
+- Low win rate, big winners: the median trade loses, the top 5% of trades make all the profit.
+- On Daily the profit comes from longs (shorts about break-even); on 4H shorts add to it.
+- Survivorship bias: the 12 coins are today's large caps; coins that collapsed or were delisted are missing,
+  which flatters long-only results most.
+- 12 configurations were tested and trend-following was chosen knowing its history, so the one-time 2026 holdout
+  is still the real test.
+
+Nothing is exported to Pine until a configuration passes walk-forward (or, for untuned rules, the full history)
+and then the holdout.
 
 ## Tests
 
